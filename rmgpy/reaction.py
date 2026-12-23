@@ -1219,7 +1219,9 @@ class Reaction:
         klist = np.zeros_like(Tlist)
         for i in range(len(Tlist)):
             klist[i] = kf.get_rate_coefficient(Tlist[i],V0) / self.get_equilibrium_constant(Tlist[i],V0)
-        kr = SurfaceChargeTransfer(alpha=kf.alpha.value, electrons=-1*self.electrons, V0=(V0,'V'))
+        # kr = kf / K, and K depends on the potential through -electrons*F*V, so the reverse
+        # barrier changes with potential with a charge-transfer coefficient of 1 - alpha.
+        kr = SurfaceChargeTransfer(alpha=1 - kf.alpha.value_si, electrons=-1*self.electrons, V0=(V0,'V'))
         kr.fit_to_data(Tlist, klist, reverse_units, kf.T0.value_si)
         kr.solute = kf.solute
         return kr
@@ -1243,7 +1245,8 @@ class Reaction:
         klist = np.zeros_like(Tlist)
         for i in range(len(Tlist)):
             klist[i] = kf.get_rate_coefficient(Tlist[i],V0) / self.get_equilibrium_constant(Tlist[i],V0)
-        kr = ArrheniusChargeTransfer(alpha=kf.alpha.value, electrons=-1*self.electrons, V0=(V0,'V'))
+        # See reverse_surface_charge_transfer_rate() for why the reverse coefficient is 1 - alpha.
+        kr = ArrheniusChargeTransfer(alpha=1 - kf.alpha.value_si, electrons=-1*self.electrons, V0=(V0,'V'))
         kr.fit_to_data(Tlist, klist, reverse_units, kf.T0.value_si)
         kr.solute = kf.solute
         return kr

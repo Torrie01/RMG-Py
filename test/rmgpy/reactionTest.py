@@ -3224,6 +3224,36 @@ class TestChargeTransferReaction:
         assert abs(Kc_oxidation_equil - C0) < 0.0001
         assert abs(Kc_reduction_equil - 1/C0) < 0.0001
 
+    @pytest.mark.parametrize("alpha", [0.3, 0.5, 0.7])
+    def test_reverse_charge_transfer_rate_obeys_detailed_balance_at_every_potential(self, alpha):
+        """
+        The reverse of a charge-transfer rate must satisfy kf/kr = K at every potential, not only at
+        the reference potential where it is fitted. Since K changes with potential through
+        -electrons*F*V, the reverse rate's charge-transfer coefficient must be 1 - alpha.
+        """
+        for rxn in (self.rxn_reduction, self.rxn_oxidation):
+            rxn = deepcopy(rxn)
+            # Reference the rate to the reversible potential, with a barrier high enough that
+            # neither direction's barrier is clamped at zero over the potentials tested.
+            V0 = rxn.get_reversible_potential(298)
+            rxn.kinetics = SurfaceChargeTransfer(A=(2.483E21, 'cm^3/(mol*s)') if rxn.electrons < 0 else (1e13, 's^-1'),
+                                                 V0=(V0, 'V'), Ea=(40, 'kJ/mol'), alpha=alpha,
+                                                 electrons=rxn.electrons, Tmin=(200, 'K'), Tmax=(3000, 'K'))
+            kf = rxn.kinetics
+            kr = rxn.generate_reverse_rate_coefficient()
+            assert kr.electrons.value_si == -rxn.electrons
+            assert kr.alpha.value_si == pytest.approx(1 - alpha)
+            assert kr.V0.value_si == pytest.approx(V0)
+            for T in (300.0, 400.0, 500.0):
+                # the fit over temperature is not exact, so compare with the ratio at V0
+                ratio_at_V0 = kf.get_rate_coefficient(T, V0) / kr.get_rate_coefficient(T, V0) \
+                    / rxn.get_equilibrium_constant(T, V0)
+                assert ratio_at_V0 == pytest.approx(1.0, rel=0.05)
+                for V in (V0 - 0.2, V0 + 0.1, V0 + 0.2):
+                    ratio = kf.get_rate_coefficient(T, V) / kr.get_rate_coefficient(T, V) \
+                        / rxn.get_equilibrium_constant(T, V)
+                    assert ratio == pytest.approx(ratio_at_V0, rel=1e-6)
+
     @pytest.mark.skip("Work in progress")
     def test_reverse_surface_charge_transfer_rate(self):
         """
