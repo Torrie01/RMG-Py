@@ -87,7 +87,8 @@ class TestChargeTransferKineticsToRMS:
         assert d["n"] == 0.0
         assert d["Ea"] == pytest.approx(50.0e3)
         assert d["V0"] == pytest.approx(-0.5)
-        assert d["q"] == pytest.approx(0.5 * -1)
+        # q = -alpha*electrons: positive for a reduction (electrons = -1)
+        assert d["q"] == pytest.approx(0.5)
         # at the reference potential, the RMS barrier is the stored Ea
         assert rms_barrier(d, -0.5) == pytest.approx(50.0e3)
 
@@ -103,6 +104,37 @@ class TestChargeTransferKineticsToRMS:
     def test_missing_reference_potential_raises(self):
         with pytest.raises(ValueError):
             charge_transfer_to_arrheniusq_dict(make_surface_charge_transfer(V0=None))
+
+    @pytest.mark.parametrize("make_kinetics", [make_surface_charge_transfer, make_arrhenius_charge_transfer])
+    @pytest.mark.parametrize("electrons", [-1, 1])
+    def test_rms_barrier_matches_rmg_barrier_at_every_potential(self, make_kinetics, electrons):
+        """
+        RMS must move the barrier with potential the same way RMG does, for reductions
+        (electrons = -1) and oxidations (electrons = +1). The sign of q used to be reversed.
+        """
+        kinetics = make_kinetics()
+        kinetics.electrons = electrons
+        d = charge_transfer_to_arrheniusq_dict(kinetics)
+        for phi in (-1.0, -0.5, 0.0, 0.2, 0.7):
+            assert rms_barrier(d, phi) == pytest.approx(
+                kinetics.get_activation_energy_from_potential(phi, non_negative=False), rel=1e-12, abs=1e-6)
+
+    @pytest.mark.parametrize("make_kinetics", [make_surface_charge_transfer, make_arrhenius_charge_transfer])
+    def test_reduction_barrier_falls_as_potential_goes_negative(self, make_kinetics):
+        """A reduction (electrons = -1) gets faster at more negative potentials, in both RMG and RMS."""
+        kinetics = make_kinetics()
+        assert kinetics.electrons.value_si == -1
+        d = charge_transfer_to_arrheniusq_dict(kinetics)
+        V0 = kinetics.V0.value_si
+        for barrier in (lambda V: kinetics.get_activation_energy_from_potential(V, non_negative=False),
+                        lambda V: rms_barrier(d, V)):
+            assert barrier(V0 - 0.1) < barrier(V0) < barrier(V0 + 0.1)
+        # and an oxidation the other way
+        kinetics.electrons = 1
+        d = charge_transfer_to_arrheniusq_dict(kinetics)
+        for barrier in (lambda V: kinetics.get_activation_energy_from_potential(V, non_negative=False),
+                        lambda V: rms_barrier(d, V)):
+            assert barrier(V0 - 0.1) > barrier(V0) > barrier(V0 + 0.1)
 
 
 class TestChargeTransferReactionToRMS:
@@ -177,3 +209,20 @@ class TestChargeTransferRMSRoundTrip:
         for T in (300.0, 600.0):
             for phi in (-1.0, -0.5, 0.0, 0.3):
                 assert evaluate(from_file, T, phi) == pytest.approx(evaluate(in_run, T, phi), rel=1e-10)
+
+    @pytest.mark.parametrize("make_kinetics", [make_surface_charge_transfer, make_arrhenius_charge_transfer])
+    @pytest.mark.parametrize("electrons", [-1, 1])
+    def test_rms_rate_matches_rmg_rate(self, make_kinetics, electrons):
+        """
+        RMS's own Arrheniusq, built by to_rms(), must give RMG's rate at every potential, for
+        reductions and oxidations. The sign of q used to be reversed (issue #3045).
+        """
+        import rmgpy.rmg.reactionmechanismsimulator_reactors as rms_reactors
+
+        evaluate = rms_reactors.Main.seval("(k, T, phi) -> k(T=T, phi=phi)")
+        kinetics = make_kinetics()
+        kinetics.electrons = electrons
+        in_run = rms_reactors.to_rms(kinetics)
+        for T in (300.0, 600.0):
+            for phi in (-1.0, -0.5, 0.0, 0.3):
+                assert evaluate(in_run, T, phi) == pytest.approx(kinetics.get_rate_coefficient(T, phi), rel=1e-10)

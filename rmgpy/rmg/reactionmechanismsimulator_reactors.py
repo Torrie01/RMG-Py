@@ -59,6 +59,7 @@ from rmgpy.solver.termination import (
 from rmgpy.species import Species
 from rmgpy.thermo.nasa import NASA, NASAPolynomial
 from rmgpy.thermo.thermodata import ThermoData
+from rmgpy.yaml_rms import charge_transfer_to_arrheniusq_dict
 
 class LazyMain:
     """
@@ -639,24 +640,12 @@ def to_rms(obj, species_names=None, rms_species_list=None, rmg_species=None):
         n = obj._n.value_si
         Ea = obj._Ea.value_si
         return Main.Arrhenius(A, n, Ea, Main.EmptyRateUncertainty())
-    elif isinstance(obj, ArrheniusChargeTransfer):
-        A = obj._A.value_si
-        if obj._T0.value_si != 1.0:
-            A /= ((obj._T0.value_si) ** obj._n.value_si)
-        n = obj._n.value_si
-        Ea = obj._Ea.value_si
-        q = obj._alpha.value_si*obj._electrons.value_si
-        V0 = obj._V0.value_si
-        return Main.Arrheniusq(A, n, Ea, q, V0, Main.EmptyRateUncertainty())
-    elif isinstance(obj, SurfaceChargeTransfer):
-        A = obj._A.value_si
-        if obj._T0.value_si != 1.0:
-            A /= ((obj._T0.value_si) ** obj._n.value_si)
-        n = obj._n.value_si
-        Ea = obj._Ea.value_si
-        q = obj._alpha.value_si*obj._electrons.value_si
-        V0 = obj._V0.value_si
-        return Main.Arrheniusq(A, n, Ea, q, V0, Main.EmptyRateUncertainty())
+    elif isinstance(obj, (ArrheniusChargeTransfer, SurfaceChargeTransfer)):
+        # Use the same parameters as the .rms file writer, so that the rate RMS uses during a run
+        # is the one written to the .rms files. See charge_transfer_to_arrheniusq_dict() for the
+        # sign of q.
+        d = charge_transfer_to_arrheniusq_dict(obj)
+        return Main.Arrheniusq(d["A"], d["n"], d["Ea"], d["q"], d["V0"], Main.EmptyRateUncertainty())
     elif isinstance(obj, Marcus):
         A = obj._A.value_si
         n = obj._n.value_si

@@ -118,9 +118,15 @@ def charge_transfer_to_arrheniusq_dict(kinetics):
 
     RMS evaluates the barrier as ``Ea + q*F*(phi - V0)``, so the rate is written at its own
     reference potential ``V0``, with the same parameters that ``to_rms()`` passes to RMS during
-    an RMG run. The kinetics object is not modified: it is usually a reaction in the live model.
-    (Before RMS had a ``V0`` field, this function re-referenced the kinetics to 0 V in place by
-    calling ``change_v0(0.0)``.)
+    an RMG run (``to_rms()`` builds its ``Arrheniusq`` from this dictionary). The kinetics object
+    is not modified: it is usually a reaction in the live model. (Before RMS had a ``V0`` field,
+    this function re-referenced the kinetics to 0 V in place by calling ``change_v0(0.0)``.)
+
+    RMG evaluates the barrier as ``Ea - alpha*electrons*F*(V - V0)``, where ``electrons`` is the
+    stoichiometric coefficient of electrons: negative when they are consumed, as in a reduction.
+    So the RMS charge-transfer coefficient is ``q = -alpha*electrons``, which is positive for a
+    reduction: its barrier falls as the potential goes negative, in both RMG and RMS. (RMS's
+    ``electronchange`` likewise counts the electrons consumed, i.e. ``-electrons``.)
     """
     if kinetics.V0 is None:
         raise ValueError(f"Cannot write {kinetics!r} to RMS without a reference potential V0. "
@@ -134,8 +140,7 @@ def charge_transfer_to_arrheniusq_dict(kinetics):
         "A": A,
         "Ea": kinetics.Ea.value_si,
         "n": kinetics.n.value_si,
-        # Keep q consistent with to_rms() in rmgpy/rmg/reactionmechanismsimulator_reactors.py
-        "q": kinetics.alpha.value_si * kinetics.electrons.value_si,
+        "q": -kinetics.alpha.value_si * kinetics.electrons.value_si,
         "V0": kinetics.V0.value_si,
     }
 
