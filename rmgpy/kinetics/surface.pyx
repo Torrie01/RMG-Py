@@ -1065,23 +1065,32 @@ cdef class SurfaceChargeTransfer(KineticsModel):
 
     cpdef SurfaceChargeTransferBEP to_surface_charge_transfer_bep(self, double dGrxn, double V0=0.0):
         """
-        Converts an SurfaceChargeTransfer object to SurfaceChargeTransferBEP
-        """
-        cdef double E0
-    
-        self.change_t0(1)
-        self.change_v0(V0)
+        Converts an SurfaceChargeTransfer object to SurfaceChargeTransferBEP, given the free
+        energy of reaction `dGrxn` in J/mol at this object's own reference potential `V0`.
+        The returned object uses the reference potential `V0` in volts (default 0 V), at which the
+        free energy of reaction must then be given to it. This object is not modified.
 
-        E0 = self.Ea.value_si - self._alpha.value_si * dGrxn
+        The Evans-Polanyi barrier is ``E0 + alpha*dGrxn(V)``. Both ``alpha*dGrxn(V)`` and this
+        object's barrier change with potential by ``-alpha*electrons*F*(V - V0)``, so
+        ``E0 = Ea - alpha*dGrxn`` is the same at every potential. It is evaluated here at this
+        object's own ``V0``. (It used to shift ``Ea`` to the new ``V0`` but not ``dGrxn``, which
+        put ``E0`` off by ``alpha*electrons*F*V0``, and it modified this object.)
+        """
+        cdef double E0, A
+
+        E0 = self._Ea.value_si - self._alpha.value_si * dGrxn
         if E0 < 0:
             E0 = 0.0
 
+        # SurfaceChargeTransferBEP uses A*T^n, i.e. T0 = 1 K (kept in this object's units of A)
+        A = self._A.value / self._T0.value_si ** self._n.value_si
+
         aep = SurfaceChargeTransferBEP(
-                        A=self.A,
+                        A=(A, self._A.units),
                         electrons=self.electrons,
                         n=self.n,
                         alpha=self.alpha,
-                        V0=self.V0,
+                        V0=(V0, 'V'),
                         E0=(E0, 'J/mol'),
                         Tmin=self.Tmin,
                         Tmax=self.Tmax,
@@ -1249,6 +1258,7 @@ cdef class SurfaceChargeTransferBEP(KineticsModel):
             A=self.A,
             n=self.n,
             electrons=self.electrons,
+            alpha=self.alpha,
             Ea=(self.get_activation_energy(dGrxn) * 0.001, "kJ/mol"),
             V0=self.V0,
             T0=(1, "K"),

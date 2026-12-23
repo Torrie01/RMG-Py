@@ -33,6 +33,7 @@ This script contains unit tests of the :mod:`rmgpy.kinetics.surface` module.
 
 
 import numpy as np
+import pytest
 
 from rmgpy.kinetics.surface import StickingCoefficient, SurfaceArrhenius, SurfaceChargeTransfer
 from rmgpy.species import Species
@@ -770,3 +771,37 @@ class TestSurfaceChargeTransfer:
             self.surfchargerxn_reduction.change_v0(V)
             assert self.surfchargerxn_reduction.V0.value_si == V_i + delta
             assert round(abs(self.surfchargerxn_reduction.Ea.value_si- (Ea_i - (alpha *electrons * constants.F * delta))), 6) == 0
+
+    @pytest.mark.parametrize("electrons", [-1, 1])
+    def test_to_surface_charge_transfer_bep_round_trip(self, electrons):
+        """
+        Converting to SurfaceChargeTransferBEP (as when training reactions become rate rules) and
+        back must keep the barrier at every potential and the charge-transfer coefficient alpha,
+        and must not change the original kinetics.
+        """
+        alpha = 0.2
+        V_training = -0.5
+        dG0 = -30e3  # free energy of reaction at 0 V, J/mol
+
+        def dGrxn(V):
+            return dG0 - electrons * constants.F * V
+
+        kinetics = SurfaceChargeTransfer(A=(2.5e10, 'm^3/(mol*s)'), n=0.5, Ea=(42.45, 'kJ/mol'),
+                                         V0=(V_training, 'V'), alpha=alpha, electrons=electrons, T0=(300, 'K'))
+        before = repr(kinetics)
+        bep = kinetics.to_surface_charge_transfer_bep(dGrxn(V_training), 0.0)
+        assert repr(kinetics) == before
+        assert bep.V0.value_si == 0.0
+        assert bep.alpha.value_si == alpha
+        assert bep.electrons.value_si == electrons
+
+        back = bep.to_surface_charge_transfer(dGrxn(0.0))
+        assert back.alpha.value_si == alpha
+        assert back.V0.value_si == 0.0
+        for V in (-1.0, -0.5, 0.0, 0.3):
+            Ea = kinetics.get_activation_energy_from_potential(V, non_negative=False)
+            assert Ea > 0  # so that no barrier is clamped
+            assert bep.get_activation_energy_from_potential(V, dGrxn(0.0)) == pytest.approx(Ea)
+            assert back.get_activation_energy_from_potential(V) == pytest.approx(Ea)
+            for T in (300.0, 600.0):
+                assert back.get_rate_coefficient(T, V) == pytest.approx(kinetics.get_rate_coefficient(T, V))

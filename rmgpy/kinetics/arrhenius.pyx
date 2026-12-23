@@ -1756,6 +1756,7 @@ cdef class ArrheniusChargeTransferBM(KineticsModel):
             A=self.A,
             n=self.n,
             electrons=self.electrons,
+            alpha=self.alpha,
             Ea=(self.get_activation_energy(dHrxn) * 0.001, "kJ/mol"),
             V0=self.V0,
             T0=(1, "K"),

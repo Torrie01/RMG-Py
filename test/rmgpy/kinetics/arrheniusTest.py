@@ -41,6 +41,7 @@ from rmgpy.kinetics.arrhenius import (
     Arrhenius,
     ArrheniusEP,
     ArrheniusBM,
+    ArrheniusChargeTransferBM,
     PDepArrhenius,
     MultiArrhenius,
     MultiPDepArrhenius,
@@ -1690,3 +1691,23 @@ class TestMultiPDepArrhenius:
             duplicate=True,
         )
         test_reaction.generate_reverse_rate_coefficient()
+
+
+class TestArrheniusChargeTransferBM:
+    """
+    Contains unit tests of the :class:`ArrheniusChargeTransferBM` class.
+    """
+
+    @pytest.mark.parametrize("electrons", [-1, 1])
+    def test_to_arrhenius_charge_transfer_keeps_alpha_and_electrons(self, electrons):
+        """The ArrheniusChargeTransfer made from a BM rule keeps its charge-transfer coefficient and electrons."""
+        bm = ArrheniusChargeTransferBM(A=(1.0e6, "m^3/(mol*s)"), n=1.0, w0=(400, "kJ/mol"), E0=(40, "kJ/mol"),
+                                       V0=(0.1, "V"), alpha=0.3, electrons=electrons)
+        dHrxn = -20e3
+        kinetics = bm.to_arrhenius_charge_transfer(dHrxn)
+        assert kinetics.alpha.value_si == pytest.approx(0.3)
+        assert kinetics.electrons.value_si == electrons
+        assert kinetics.V0.value_si == pytest.approx(0.1)
+        for V in (-0.5, 0.1, 0.4):
+            expected = bm.get_activation_energy(dHrxn) - 0.3 * electrons * constants.F * (V - 0.1)
+            assert kinetics.get_activation_energy_from_potential(V, non_negative=False) == pytest.approx(expected)
