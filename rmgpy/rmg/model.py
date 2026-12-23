@@ -646,6 +646,7 @@ class CoreEdgeReactionModel:
                         and not isinstance(forward.kinetics, StickingCoefficient)):
                     reverse_kinetics = forward.generate_reverse_rate_coefficient()
                     forward.reactants, forward.products = forward.products, forward.reactants
+                    forward.electrons = -forward.electrons
                     if forward.pairs is not None:
                         forward.pairs = [(p, r) for r, p in forward.pairs]
                     forward.kinetics = reverse_kinetics
@@ -1051,6 +1052,7 @@ class CoreEdgeReactionModel:
         if not is_forward:
             family = get_db("kinetics").families[reaction.family]
             reaction.reactants, reaction.products = reaction.products, reaction.reactants
+            reaction.electrons = -reaction.electrons
             reaction.pairs = [(p, r) for r, p in reaction.pairs]
             if family.own_reverse and hasattr(reaction, "reverse"):
                 if reaction.reverse:
