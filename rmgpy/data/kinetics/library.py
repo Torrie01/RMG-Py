@@ -40,7 +40,7 @@ from collections import OrderedDict
 import numpy as np
 
 from rmgpy.data.base import DatabaseError, Database, Entry
-from rmgpy.data.kinetics.common import save_entry
+from rmgpy.data.kinetics.common import save_entry, set_electrons_from_net_charge
 from rmgpy.data.kinetics.family import TemplateReaction
 from rmgpy.kinetics import Arrhenius, ThirdBody, Lindemann, Troe, \
                            PDepArrhenius, MultiArrhenius, MultiPDepArrhenius, Chebyshev, KineticsModel, Marcus
@@ -77,6 +77,7 @@ class LibraryReaction(Reaction):
                  elementary_high_p=False,
                  allow_max_rate_violation=False,
                  entry=None,
+                 electrons=None,
                  ):
         Reaction.__init__(self,
                           index=index,
@@ -94,6 +95,15 @@ class LibraryReaction(Reaction):
                           elementary_high_p=elementary_high_p,
                           allow_max_rate_violation=allow_max_rate_violation,
                           )
+        if electrons is None:
+            # Take the electrons from the net charges of the reactants and products, so that a
+            # reaction made from a library entry is a charge-transfer reaction when it should be.
+            try:
+                electrons = self.get_electrons_from_net_charge()
+            except (AttributeError, IndexError):
+                # e.g. species without a molecule
+                electrons = 0
+        self.electrons = electrons
         self.library = library
         self.family = library
         self.entry = entry
@@ -117,7 +127,8 @@ class LibraryReaction(Reaction):
                                   self.allow_pdep_route,
                                   self.elementary_high_p,
                                   self.allow_max_rate_violation,
-                                  self.entry
+                                  self.entry,
+                                  self.electrons,
                                   ))
 
     def __repr__(self):
@@ -556,6 +567,8 @@ class KineticsLibrary(Database):
                     raise DatabaseError('Species {0} in kinetics library {1} is missing from its '
                                         'dictionary.'.format(product, self.label))
                 rxn.products.append(species_dict[product])
+
+            set_electrons_from_net_charge(rxn, entry.data, f'kinetics library {self.label}')
 
             if not rxn.is_balanced():
                 raise DatabaseError('Reaction {0} in kinetics library {1} was not balanced! '

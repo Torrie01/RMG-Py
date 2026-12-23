@@ -3224,6 +3224,13 @@ class TestChargeTransferReaction:
         assert abs(Kc_oxidation_equil - C0) < 0.0001
         assert abs(Kc_reduction_equil - 1/C0) < 0.0001
 
+    def test_get_electrons_from_net_charge(self):
+        """Test get_electrons_from_net_charge(), which uses the same sign convention as `electrons`"""
+        assert self.rxn_reduction.get_electrons_from_net_charge() == -1
+        assert self.rxn_oxidation.get_electrons_from_net_charge() == 1
+        neutral = Reaction(reactants=self.rxn_reduction.products, products=self.rxn_reduction.products)
+        assert neutral.get_electrons_from_net_charge() == 0
+
     @pytest.mark.parametrize("alpha", [0.3, 0.5, 0.7])
     def test_reverse_charge_transfer_rate_obeys_detailed_balance_at_every_potential(self, alpha):
         """

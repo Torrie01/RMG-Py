@@ -29,11 +29,14 @@
 
 import logging
 import os.path
+import pickle
 import shutil
 
+import pytest
 
 import rmgpy
 from rmgpy import settings
+from rmgpy.exceptions import DatabaseError
 from rmgpy.data.kinetics.database import KineticsDatabase
 from rmgpy.data.kinetics.family import TemplateReaction
 from rmgpy.data.kinetics.library import LibraryReaction
@@ -155,3 +158,75 @@ class TestLibrary:
                         assert round(abs(rxn.network_kinetics.n.value_si - 0), 7) == 0
                         # 2. Check that the pre-exponential factor equals to 6e+8 m^3/(mol*s)
                         assert round(abs(int(rxn.network_kinetics.A.value_si) - 6e8), 7) == 0
+
+
+class TestChargeTransferLibrary:
+    """Loading charge-transfer reactions from a kinetics library."""
+
+    dictionary = """
+proton
+1 H u0 p0 c+1
+
+CH2X
+1 C u0 p0 c0 {2,S} {3,S} {4,D}
+2 H u0 p0 c0 {1,S}
+3 H u0 p0 c0 {1,S}
+4 X u0 p0 c0 {1,D}
+
+CH3X
+1 C u0 p0 c0 {2,S} {3,S} {4,S} {5,S}
+2 H u0 p0 c0 {1,S}
+3 H u0 p0 c0 {1,S}
+4 H u0 p0 c0 {1,S}
+5 X u0 p0 c0 {1,S}
+"""
+
+    def write_library(self, directory, label, electrons):
+        os.makedirs(directory)
+        with open(os.path.join(directory, "dictionary.txt"), "w") as f:
+            f.write(self.dictionary)
+        with open(os.path.join(directory, "reactions.py"), "w") as f:
+            f.write(f'''
+name = "charge-transfer"
+shortDesc = ""
+longDesc = ""
+
+entry(
+    index = 1,
+    label = "{label}",
+    kinetics = SurfaceChargeTransfer(
+        alpha = 0.5,
+        A = (2.5e10, 'm^3/(mol*s)'),
+        n = 0,
+        V0 = (0.0, 'V'),
+        Ea = (50, 'kJ/mol'),
+        Tmin = (298, 'K'),
+        Tmax = (3000, 'K'),
+        electrons = {electrons},
+    ),
+    metal = "Pt",
+    facet = "111",
+)
+''')
+
+    @pytest.mark.parametrize("label, electrons", [("CH2X + proton <=> CH3X", -1), ("CH3X <=> CH2X + proton", 1)])
+    def test_electrons_set_from_net_charge(self, tmp_path, label, electrons):
+        """Library reactions get `electrons` from the net charges of their reactants and products."""
+        self.write_library(os.path.join(tmp_path, "lib"), label, electrons)
+        database = KineticsDatabase()
+        database.load_libraries(str(tmp_path), libraries=None)
+        entry = database.libraries["lib"].entries[1]
+        assert entry.item.electrons == electrons
+        rxn = database.libraries["lib"].get_library_reactions()[0]
+        assert rxn.electrons == electrons
+        assert rxn.is_charge_transfer_reaction()
+        # and they survive pickling, which RMG uses for multiprocessing
+        assert pickle.loads(pickle.dumps(rxn)).electrons == electrons
+
+    @pytest.mark.parametrize("label, electrons", [("CH2X + proton <=> CH3X", 1), ("CH3X <=> CH2X + proton", -1)])
+    def test_wrong_sign_of_electrons_raises(self, tmp_path, label, electrons):
+        """Kinetics whose `electrons` disagree with the reaction's net charges are refused."""
+        self.write_library(os.path.join(tmp_path, "lib"), label, electrons)
+        database = KineticsDatabase()
+        with pytest.raises(DatabaseError, match="electrons"):
+            database.load_libraries(str(tmp_path), libraries=None)

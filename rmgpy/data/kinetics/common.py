@@ -146,6 +146,31 @@ def save_entry(f, entry):
     f.write(')\n\n')
 
 
+def set_electrons_from_net_charge(reaction, kinetics, source):
+    """
+    Set ``reaction.electrons`` for a reaction read from a kinetics library or depository, from
+    the net charges of its reactants and products (see
+    :meth:`Reaction.get_electrons_from_net_charge`), and check that charge-transfer `kinetics`
+    use the same number of electrons, with the same sign.
+
+    The sign of the kinetics' `electrons` sets which way the barrier moves with the potential, so
+    a mismatch would make the rate change the wrong way with potential. RMG's convention is that
+    `electrons` is negative when electrons are consumed, as in a reduction such as
+    ``X=CH2 + H+ + e- <=> X-CH3`` (``electrons = -1``).
+
+    `source` describes the entry for the error message.
+    Raises :class:`DatabaseError` if the kinetics disagree with the reaction.
+    """
+    reaction.electrons = reaction.get_electrons_from_net_charge()
+    kinetics_electrons = getattr(kinetics, 'electrons', None)
+    if kinetics_electrons is not None and kinetics_electrons.value_si != reaction.electrons:
+        raise DatabaseError(
+            f'Charge-transfer kinetics for {reaction} in {source} have electrons = '
+            f'{kinetics_electrons.value_si:g}, but the net charges of its reactants and products '
+            f'require electrons = {reaction.electrons} (negative when electrons are consumed, as in '
+            f'a reduction). Please correct the sign of electrons in the kinetics.')
+
+
 def ensure_species(input_list, resonance=False, keep_isomorphic=False):
     """
     The input list of :class:`Species` or :class:`Molecule` objects is modified

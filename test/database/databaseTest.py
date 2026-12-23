@@ -119,6 +119,11 @@ class TestDatabase:
                     family_name
                 ), "Kinetics family {0}: number of reactant and product defined?".format(family_name)
 
+            with check:
+                assert self.kinetics_check_rules_have_family_electrons(
+                    family_name
+                ), "Kinetics family {0}: charge-transfer rules have the family's electrons?".format(family_name)
+
             # tests for surface families
             if "surface" in family_name.lower():
                 with check:
@@ -1076,6 +1081,26 @@ class TestDatabase:
             else:
                 return True
         return True
+
+    def kinetics_check_rules_have_family_electrons(self, family_name):
+        """
+        This test checks that charge-transfer kinetics in the family's rules have the same
+        `electrons` as the family, so that their barriers change with potential in the right
+        direction. (Training reactions and library reactions are checked against the net charges
+        of their reactants and products when they are loaded.)
+        """
+        family = self.database.kinetics.families[family_name]
+        test = True
+        for label, entries in family.rules.entries.items():
+            for entry in entries:
+                electrons = getattr(entry.data, "electrons", None)
+                if electrons is not None and electrons.value_si != family.electrons:
+                    logging.error(
+                        f"{family_name} rule {entry.index} ({label}) has electrons = {electrons.value_si:g}, "
+                        f"but the family has electrons = {family.electrons}."
+                    )
+                    test = False
+        return test
 
     def kinetics_check_cd_atom_type(self, family_name):
         """

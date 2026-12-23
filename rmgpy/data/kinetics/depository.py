@@ -34,8 +34,7 @@ This module contains functionality for working with kinetics depositories.
 import re
 
 from rmgpy.data.base import Database, Entry, DatabaseError
-from rmgpy.data.kinetics.common import save_entry
-from rmgpy.kinetics import SurfaceChargeTransfer, SurfaceArrheniusBEP
+from rmgpy.data.kinetics.common import save_entry, set_electrons_from_net_charge
 from rmgpy.reaction import Reaction
 
 
@@ -97,7 +96,8 @@ class DepositoryReaction(Reaction):
                                      self.pairs,
                                      self.depository,
                                      self.family,
-                                     self.entry
+                                     self.entry,
+                                     self.electrons,
                                      ))
 
     def get_source(self):
@@ -213,8 +213,7 @@ class KineticsDepository(Database):
                 # Same comment about molecule vs species objects as above.
                 rxn.products.append(species_dict[product])
             
-            if isinstance(entry.data, (SurfaceChargeTransfer, SurfaceArrheniusBEP)):
-                rxn.electrons = entry.data.electrons.value
+            set_electrons_from_net_charge(rxn, entry.data, f'kinetics depository {self.label}')
 
             if not rxn.is_balanced():
                 raise DatabaseError('Reaction {0} in kinetics depository {1} was not balanced! Please reformulate.'

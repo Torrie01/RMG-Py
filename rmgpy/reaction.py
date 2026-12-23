@@ -527,6 +527,17 @@ class Reaction:
             return True
         return False
 
+    def get_electrons_from_net_charge(self):
+        """
+        Return the stoichiometric coefficient of electrons that balances the net charges of the
+        reactants and products, using the same sign convention as the `electrons` attribute:
+        negative if electrons are consumed (a reduction, e.g. ``X=CH2 + H+ + e- <=> X-CH3``
+        gives -1), positive if they are produced (an oxidation), and zero if the net charge does
+        not change.
+        """
+        return (sum(product.get_net_charge() for product in self.products)
+                - sum(reactant.get_net_charge() for reactant in self.reactants))
+
     def has_template(self, reactants, products):
         """
         Return ``True`` if the reaction matches the template of `reactants`
